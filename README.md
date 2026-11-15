@@ -158,7 +158,7 @@ Simplify your media saving experience! No login, no hassle. Enjoy Instagram cont
 
    ![Step 2](./src/assets/images/how-to-use-2.jpg)
 
-3. Select and copy all JSON code from the tab
+3. Open the generated link in a new tab (post, reels, story and highlight links are `view-source:` links: paste them into the address bar), then select and copy all page source (or JSON) from the tab
 
    ![Step 3](./src/assets/images/how-to-use-3.jpg)
 

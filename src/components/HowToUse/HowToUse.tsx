@@ -23,7 +23,7 @@ const HowToUse = (props: Props) => {
           <img src={howToUseImage2.src} alt="" />
         </li>
         <li>
-          <p>Select and copy all JSON code in the tab</p>
+          <p>Open the generated link in a new tab, then select and copy all page source (or JSON) in the tab</p>
           <img src={howToUseImage3.src} alt="" />
         </li>
         <li>

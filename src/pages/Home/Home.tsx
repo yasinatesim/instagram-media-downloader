@@ -13,12 +13,7 @@ import {
   INSTAGRAM_USERNAME_REGEX_FOR_PROFILE,
   INSTAGRAM_USERNAME_REGEX_FOR_STORIES,
 } from '@/constants/regexes';
-import {
-  INSTAGRAM_GRAPHQL_URL_FOR_HIGHLIGHTS,
-  INSTAGRAM_GRAPHQL_URL_FOR_POST,
-  INSTAGRAM_GRAPHQL_URL_FOR_STORIES,
-  INSTAGRAM_GRAPHQL_URL_FOR_USER_POSTS,
-} from '@/constants/urls';
+import { INSTAGRAM_GRAPHQL_URL_FOR_STORIES, INSTAGRAM_GRAPHQL_URL_FOR_USER_POSTS } from '@/constants/urls';
 
 import { useCopyToClipboard } from '@/hooks';
 
@@ -34,6 +29,8 @@ import Tab from '@/components/Tab';
 import TextArea from '@/components/TextArea';
 
 import styles from './Home.module.scss';
+
+import parseInstagramData from '@/utils/parse-instagram-data';
 
 const Home: React.FC = () => {
   const { isCopied, copyToClipboard } = useCopyToClipboard();
@@ -127,38 +124,28 @@ const Home: React.FC = () => {
 
       if (url !== prevUrl) {
         if (url.includes('instagram')) {
+          // Post, reel, story and highlight pages embed their data in the page source,
+          // so the user opens `view-source:<url>` and pastes the whole source back.
+          const viewSourceUrl = `view-source:${urlObj.href}`;
+
           if (urlObj.href.includes(`${INSTAGRAM_POSTPAGE_REGEX}`)) {
-            // Extract shortcode from post URL
-            const match = urlObj.pathname.match(/\/p\/([^/]+)/);
-            const shortcode = match && match[1];
-            if (shortcode) {
-              finalUrl = INSTAGRAM_GRAPHQL_URL_FOR_POST.replace('<SHORTCODE>', shortcode);
-              finalUrl = encodeURI(finalUrl);
+            if (/\/p\/[^/]+/.test(urlObj.pathname)) {
+              finalUrl = viewSourceUrl;
             }
           } else if (urlObj.href.includes(`${INSTAGRAM_REELSPAGE_REGEX}`)) {
-            // Extract shortcode from reels URL
-            const match = urlObj.pathname.match(/\/reel\/([^/]+)/);
-            const shortcode = match && match[1];
-            if (shortcode) {
-              finalUrl = INSTAGRAM_GRAPHQL_URL_FOR_POST.replace('<SHORTCODE>', shortcode);
-              finalUrl = encodeURI(finalUrl);
+            if (/\/reel\/[^/]+/.test(urlObj.pathname)) {
+              finalUrl = viewSourceUrl;
             }
           } else if (INSTAGRAM_HIGHLIGHTSPAGE_REGEX.test(urlObj.href)) {
-            const match = urlObj.href.match(INSTAGRAM_HIGHLIGHT_ID_REGEX);
-
-            if (match && match[1]) {
-              finalUrl = INSTAGRAM_GRAPHQL_URL_FOR_HIGHLIGHTS.replace('<HIGHLIGHT_ID>', match[1]);
-              finalUrl = encodeURI(finalUrl);
+            if (INSTAGRAM_HIGHLIGHT_ID_REGEX.test(urlObj.href)) {
+              finalUrl = viewSourceUrl;
             }
           } else if (INSTAGRAM_USERNAME_REGEX_FOR_STORIES.test(urlObj.href)) {
             const usernameMatch = urlObj.href.match(INSTAGRAM_USERNAME_REGEX_FOR_STORIES);
-            const username: any = usernameMatch && usernameMatch[1];
+            const username = usernameMatch?.[1];
 
-            const userId = await getInstagramUserId(username);
-
-            if (userId) {
-              finalUrl = INSTAGRAM_GRAPHQL_URL_FOR_STORIES.replace('<USER_ID>', userId);
-              finalUrl = encodeURI(finalUrl);
+            if (username) {
+              finalUrl = viewSourceUrl;
               handleSaveLocalStorage({ page: 'Stories', url: finalUrl, username });
             }
           } else {
@@ -292,11 +279,9 @@ const Home: React.FC = () => {
   }, []);
 
   if (processedData) {
-    let parsedData;
-    try {
-      parsedData = JSON.parse(processedData);
-    } catch (e) {
-      toast.error('Invalid JSON');
+    const parsedData = parseInstagramData(processedData);
+    if (!parsedData) {
+      toast.error('Invalid data. Paste the JSON or the full page source (view-source) of the Instagram page.');
       return null;
     }
 
@@ -407,7 +392,8 @@ const Home: React.FC = () => {
           )}
 
           <div className={styles.description}>
-            Copy the generated link and open it in a new tab. Then copy the JSON output from the tab
+            Copy the generated link and paste it into the address bar of a new tab. Then select all (Ctrl/⌘ + A) and
+            copy the page source (or the JSON output)
           </div>
           <Input
             placeholder="Generated URL"
@@ -420,10 +406,10 @@ const Home: React.FC = () => {
           />
 
           <div className={styles.description}>
-            Paste the JSON data into the input below. You will then be redirected to result page 🎉
+            Paste the page source or JSON data into the input below. You will then be redirected to result page 🎉
           </div>
           <TextArea
-            placeholder="Paste JSON Data"
+            placeholder="Paste Page Source or JSON Data"
             onChange={handleJsonPaste}
             value={jsonInput}
             onFileUpload={(content) => {

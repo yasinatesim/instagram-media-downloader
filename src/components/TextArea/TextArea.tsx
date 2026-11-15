@@ -33,7 +33,13 @@ const Textarea: React.FC<Props> = ({ placeholder, value, onChange, onFileUpload,
   return (
     <div>
       <textarea className={styles.textarea} placeholder={placeholder} onChange={onChange} value={value} {...props} />
-      <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".json" style={{ display: 'none' }} />
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleFileChange}
+        accept=".json,.html,.htm,.txt"
+        style={{ display: 'none' }}
+      />
       <button
         type="button"
         onClick={triggerFileInput}
@@ -48,7 +54,7 @@ const Textarea: React.FC<Props> = ({ placeholder, value, onChange, onFileUpload,
           marginBottom: '16px',
         }}
       >
-        Upload JSON File
+        Upload File
       </button>
     </div>
   );
