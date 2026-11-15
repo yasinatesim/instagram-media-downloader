@@ -166,11 +166,6 @@ Simplify your media saving experience! No login, no hassle. Enjoy Instagram cont
 
    ![Step 4](./src/assets/images/how-to-use-4.jpg)
 
-
-
-### Instagram Full Size Profile Picture Downloader
-Allows you to easily retrieve and download high-resolution profile pictures from Instagram. Whether you want to save your own profile picture or download someone else's, this tool simplifies the process, providing you with a hassle-free way to access and store full-size profile images. Enjoy the convenience of quickly obtaining Instagram profile pictures for various purposes with this efficient downloader.
-
 ## Getting Started
 
 ### 📦 Prerequisites
@@ -192,20 +187,7 @@ git clone https://github.com/yasinatesim/instagram-media-downloader.git
 
 
 
-2. Add .env file on root
-
-```bash
-
-# You need Google Recaptcha token for below field and you should add *localhost* domain in Google Recaptcha console "Domains" section
-# https://www.google.com/recaptcha/admin/create
-NEXT_PUBLIC_RECAPTCHA_SITE_KEY=
-RECAPTCHA_SECRET_KEY=
-
-```
-
-
-
-3. Install the project dependencies
+2. Install the project dependencies
 
 ```bash
 

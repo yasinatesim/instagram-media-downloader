@@ -1,24 +1,18 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-
-import axios from 'axios';
 
 import {
   INSTAGRAM_HIGHLIGHT_ID_REGEX,
   INSTAGRAM_HIGHLIGHTSPAGE_REGEX,
   INSTAGRAM_POSTPAGE_REGEX,
   INSTAGRAM_REELSPAGE_REGEX,
-  INSTAGRAM_USERNAME_REGEX_FOR_PROFILE,
   INSTAGRAM_USERNAME_REGEX_FOR_STORIES,
 } from '@/constants/regexes';
 
 import { useCopyToClipboard } from '@/hooks';
 
 import IconX from '@/assets/icons/icon-x.svg';
-
-import fetchProxyImage from '@/services/fetch-proxy-image';
 
 import Button from '@/components/Buttton/Button';
 import Gallery from '@/components/Galllery/Gallery';
@@ -33,26 +27,13 @@ import parseInstagramData from '@/utils/parse-instagram-data';
 
 const Home: React.FC = () => {
   const { isCopied, copyToClipboard } = useCopyToClipboard();
-  const { executeRecaptcha } = useGoogleReCaptcha();
 
   const [url, setUrl] = useState('');
   const [prevUrl, setPrevUrl] = useState<any>(null);
 
   const [generatedUrl, setGeneratedUrl] = useState('');
   const [jsonInput, setJsonInput] = useState('');
-  const [profilePicture, setProfilePicture] = useState<any>(null);
-  const [manualProfilePicStep, setManualProfilePicStep] = useState<null | {
-    url: string;
-    message: string;
-    instructions: string;
-  }>(null);
-  const [manualJsonInput, setManualJsonInput] = useState('');
   const [processedData, setProcessedData] = useState<any>(null);
-
-  // Profile Picture Tab
-  const [username, setUsername] = useState('');
-  const [prevUsername, setPrevUsername] = useState('');
-  const [isLoadingForProfilePicture, setIsLoadingForProfilePicture] = useState(false);
 
   // For LocalStorage
   const [generatedUrls, setGeneratedUrls] = useState<any>([]);
@@ -77,8 +58,8 @@ const Home: React.FC = () => {
   const handleGenerateUrl = () => {
     setPrevUrl(url);
 
-    // Accepts full URLs, protocol-less URLs (instagram.com/<username>) and bare usernames.
-    const input = url.trim().replace(/^@/, '');
+    // Accepts full URLs and protocol-less URLs (instagram.com/p/<shortcode>).
+    const input = url.trim();
 
     if (!input) {
       toast.error('Please provide a URL');
@@ -90,6 +71,9 @@ const Home: React.FC = () => {
       return;
     }
 
+    // Drop the previous link so an invalid input never leaves a stale one behind.
+    setGeneratedUrl('');
+
     let urlObj: URL;
     try {
       if (/^https?:\/\//.test(input)) {
@@ -97,7 +81,8 @@ const Home: React.FC = () => {
       } else if (input.includes('instagram.com')) {
         urlObj = new URL(`https://${input}`);
       } else {
-        urlObj = new URL(`https://www.instagram.com/${input}/`);
+        toast.error('Invalid URL. Must be an Instagram URL.');
+        return;
       }
     } catch {
       toast.error('Invalid URL format');
@@ -137,105 +122,18 @@ const Home: React.FC = () => {
         finalUrl = viewSourceUrl;
         handleSaveLocalStorage({ page: 'Stories', url: finalUrl, username });
       }
-    } else {
-      const username = urlObj.pathname.match(INSTAGRAM_USERNAME_REGEX_FOR_PROFILE)?.[1];
-
-      if (username) {
-        finalUrl = `view-source:https://www.instagram.com/${username}/`;
-        handleSaveLocalStorage({ page: 'Profile', url: finalUrl, username });
-      }
     }
 
     if (finalUrl) {
       setGeneratedUrl(finalUrl);
     } else {
-      toast.error('Unsupported Instagram URL');
+      toast.error('Unsupported Instagram URL. Use a story, highlight, reels or post url.');
     }
   };
 
   const handleJsonPaste = (event: React.ChangeEvent<HTMLInputElement>) => {
     setJsonInput(event.target.value);
     setProcessedData(event.target.value);
-  };
-
-  const handleSubmitForProfilePicture = async () => {
-    if (prevUsername !== username) {
-      if (!executeRecaptcha) {
-        toast.error('Execute recaptcha not available yet');
-        return;
-      }
-
-      try {
-        const token = await executeRecaptcha();
-        if (!token) {
-          throw new Error('Unable to retrieve reCAPTCHA token.');
-        }
-
-        setIsLoadingForProfilePicture(true);
-
-        const response = await axios.post(
-          '/api/get-profile-picture',
-          { username, token },
-          {
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json, text/plain, */*',
-            },
-            maxRedirects: 0,
-          }
-        );
-
-        const data = response.data;
-
-        const image = await fetchProxyImage(data.url);
-
-        setPrevUsername(username);
-        setProfilePicture({
-          image,
-          url: data.url,
-        });
-        setManualProfilePicStep(null);
-        setIsLoadingForProfilePicture(false);
-      } catch (error: any) {
-        setIsLoadingForProfilePicture(false);
-        let errMsg = error.response?.data?.error?.message ?? error.message;
-        try {
-          const parsed = JSON.parse(errMsg);
-          if (parsed && parsed.url && parsed.message) {
-            setManualProfilePicStep(parsed);
-            setProfilePicture(null);
-            return;
-          }
-        } catch (e) {}
-        toast.error(`API error: ${errMsg}`);
-      }
-    } else {
-      toast.error('The username cannot be the same as the previous one');
-    }
-  };
-
-  // Kullanıcı manuel JSON yapıştırınca çalışacak fonksiyon
-  const handleManualJsonSubmit = async (e: any) => {
-    e.preventDefault();
-    try {
-      setManualJsonInput(e.target.value);
-      const parsed = JSON.parse(e.target.value);
-      const url = parsed?.data?.user?.hd_profile_pic_url_info?.url;
-      if (url) {
-        const image = await fetchProxyImage(url);
-
-        setProfilePicture({
-          image,
-          url,
-        });
-        setManualProfilePicStep(null);
-        setPrevUsername(username);
-      } else {
-        toast.error('Invalid JSON. Please ensure it contains the correct structure.');
-      }
-    } catch (e) {
-      toast.error('Invalid JSON');
-    }
   };
 
   const handleDeleteItem = (url: string) => {
@@ -260,13 +158,7 @@ const Home: React.FC = () => {
   if (processedData) {
     const parsedData = parseInstagramData(processedData);
     if (!parsedData) {
-      // A profile page source only carries the profile header; Instagram loads posts client-side.
-      const isProfileSource = processedData.includes('<meta property="og:type" content="profile"');
-      toast.error(
-        isProfileSource
-          ? 'This profile page source contains no posts. Instagram loads them after the page opens.'
-          : 'Invalid data. Paste the JSON or the full page source (view-source) of the Instagram page.'
-      );
+      toast.error('Invalid data. Paste the JSON or the full page source (view-source) of the Instagram page.');
       return null;
     }
 
@@ -327,9 +219,7 @@ const Home: React.FC = () => {
 
       <Tab>
         <Tab.Content tab="Story, Highlights, Reels and Post">
-          <div className={styles.description}>
-            Please enter Instagram story, highlight, reels, post or profile url (or just the username)
-          </div>
+          <div className={styles.description}>Please enter Instagram story, highlight, reels or post url</div>
           <Input
             placeholder="Enter URL"
             value={url}
@@ -394,65 +284,6 @@ const Home: React.FC = () => {
           />
 
           <HowToUse />
-        </Tab.Content>
-
-        <Tab.Content tab="Profile Picture">
-          <div className={styles.description}>Please enter Instagram username below input</div>
-
-          <Input
-            placeholder="Enter Instagram Username"
-            value={username}
-            onChange={(e) => {
-              setUsername(e.target.value);
-            }}
-          />
-
-          <Button
-            variant="secondary"
-            disabled={!username || username === prevUsername || isLoadingForProfilePicture}
-            onClick={handleSubmitForProfilePicture}
-          >
-            Submit
-          </Button>
-
-          <br />
-          <br />
-
-          {/* Manuel JSON ile profil fotoğrafı alma adımı */}
-          {manualProfilePicStep && (
-            <div className={styles.manualProfilePicStep}>
-              <div className={styles.description}>{manualProfilePicStep.message}</div>
-              <Input
-                placeholder="Generated URL"
-                value={manualProfilePicStep.url}
-                readOnly
-                onCopy={() => copyToClipboard(manualProfilePicStep.url)}
-              />
-              <div className={styles.description}>{manualProfilePicStep.instructions}</div>
-              <TextArea
-                placeholder="Paste JSON Data"
-                value={manualJsonInput}
-                onChange={handleManualJsonSubmit}
-                onFileUpload={(content) => {
-                  setManualJsonInput(content);
-                  // Create a synthetic event to reuse existing handler
-                  const syntheticEvent = {
-                    target: { value: content },
-                  } as React.ChangeEvent<HTMLInputElement>;
-                  handleManualJsonSubmit(syntheticEvent);
-                }}
-              />
-            </div>
-          )}
-
-          {profilePicture && (
-            <>
-              <div className={styles.description}>Please tap to enlarge the image</div>
-              <a href={profilePicture.url}>
-                <img width={300} src={profilePicture.image} alt="" />
-              </a>
-            </>
-          )}
         </Tab.Content>
       </Tab>
     </div>
