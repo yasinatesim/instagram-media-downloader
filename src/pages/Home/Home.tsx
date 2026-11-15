@@ -13,7 +13,6 @@ import {
   INSTAGRAM_USERNAME_REGEX_FOR_PROFILE,
   INSTAGRAM_USERNAME_REGEX_FOR_STORIES,
 } from '@/constants/regexes';
-import { INSTAGRAM_GRAPHQL_URL_FOR_STORIES, INSTAGRAM_GRAPHQL_URL_FOR_USER_POSTS } from '@/constants/urls';
 
 import { useCopyToClipboard } from '@/hooks';
 
@@ -75,102 +74,82 @@ const Home: React.FC = () => {
     }
   };
 
-  const getInstagramUserId = async (username: string) => {
-    if (!executeRecaptcha) {
-      toast.error('Execute recaptcha not available yet');
-      return;
-    }
-
-    try {
-      const token = await executeRecaptcha();
-      if (!token) {
-        throw new Error('Unable to retrieve reCAPTCHA token.');
-      }
-
-      const response = await axios.post(
-        '/api/get-user-id',
-        { username, token },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json, text/plain, */*',
-          },
-          maxRedirects: 0,
-        }
-      );
-
-      const data = response.data;
-
-      return data.userId;
-    } catch (error: any) {
-      toast.error(`API error: ${error?.response?.data?.error?.message ?? error.message}`);
-    }
-  };
-
-  const handleGenerateUrl = async () => {
+  const handleGenerateUrl = () => {
     setPrevUrl(url);
 
-    if (!url) {
+    // Accepts full URLs, protocol-less URLs (instagram.com/<username>) and bare usernames.
+    const input = url.trim().replace(/^@/, '');
+
+    if (!input) {
       toast.error('Please provide a URL');
       return;
     }
 
-    const urlObj = new URL(url);
+    if (url === prevUrl) {
+      toast.error('The URL cannot be the same as the previous one');
+      return;
+    }
 
-    if (urlObj.protocol) {
-      urlObj.search = '';
-
-      let finalUrl;
-
-      if (url !== prevUrl) {
-        if (url.includes('instagram')) {
-          // Post, reel, story and highlight pages embed their data in the page source,
-          // so the user opens `view-source:<url>` and pastes the whole source back.
-          const viewSourceUrl = `view-source:${urlObj.href}`;
-
-          if (urlObj.href.includes(`${INSTAGRAM_POSTPAGE_REGEX}`)) {
-            if (/\/p\/[^/]+/.test(urlObj.pathname)) {
-              finalUrl = viewSourceUrl;
-            }
-          } else if (urlObj.href.includes(`${INSTAGRAM_REELSPAGE_REGEX}`)) {
-            if (/\/reel\/[^/]+/.test(urlObj.pathname)) {
-              finalUrl = viewSourceUrl;
-            }
-          } else if (INSTAGRAM_HIGHLIGHTSPAGE_REGEX.test(urlObj.href)) {
-            if (INSTAGRAM_HIGHLIGHT_ID_REGEX.test(urlObj.href)) {
-              finalUrl = viewSourceUrl;
-            }
-          } else if (INSTAGRAM_USERNAME_REGEX_FOR_STORIES.test(urlObj.href)) {
-            const usernameMatch = urlObj.href.match(INSTAGRAM_USERNAME_REGEX_FOR_STORIES);
-            const username = usernameMatch?.[1];
-
-            if (username) {
-              finalUrl = viewSourceUrl;
-              handleSaveLocalStorage({ page: 'Stories', url: finalUrl, username });
-            }
-          } else {
-            const usernameMatch = urlObj.href.match(INSTAGRAM_USERNAME_REGEX_FOR_PROFILE);
-            const username: any = usernameMatch && usernameMatch[1];
-
-            const userId = await getInstagramUserId(username);
-
-            if (userId) {
-              finalUrl = INSTAGRAM_GRAPHQL_URL_FOR_STORIES.replace('<USER_ID>', userId);
-              finalUrl = encodeURI(finalUrl);
-              handleSaveLocalStorage({ page: 'Profile', url: finalUrl, username });
-            }
-          }
-          if (finalUrl) {
-            setGeneratedUrl(finalUrl);
-          }
-        } else {
-          toast.error('Invalid URL. Must be an Instagram URL.');
-        }
+    let urlObj: URL;
+    try {
+      if (/^https?:\/\//.test(input)) {
+        urlObj = new URL(input);
+      } else if (input.includes('instagram.com')) {
+        urlObj = new URL(`https://${input}`);
       } else {
-        toast.error('The URL cannot be the same as the previous one');
+        urlObj = new URL(`https://www.instagram.com/${input}/`);
+      }
+    } catch {
+      toast.error('Invalid URL format');
+      return;
+    }
+
+    if (!/(^|\.)instagram\.com$/.test(urlObj.hostname)) {
+      toast.error('Invalid URL. Must be an Instagram URL.');
+      return;
+    }
+
+    urlObj.hostname = 'www.instagram.com';
+    urlObj.search = '';
+    urlObj.hash = '';
+
+    // Every supported page embeds its data in the page source, so the user opens
+    // `view-source:<url>` and pastes the whole source back.
+    const viewSourceUrl = `view-source:${urlObj.href}`;
+    let finalUrl;
+
+    if (urlObj.href.includes(`${INSTAGRAM_POSTPAGE_REGEX}`)) {
+      if (/\/p\/[^/]+/.test(urlObj.pathname)) {
+        finalUrl = viewSourceUrl;
+      }
+    } else if (urlObj.href.includes(`${INSTAGRAM_REELSPAGE_REGEX}`)) {
+      if (/\/reel\/[^/]+/.test(urlObj.pathname)) {
+        finalUrl = viewSourceUrl;
+      }
+    } else if (INSTAGRAM_HIGHLIGHTSPAGE_REGEX.test(urlObj.href)) {
+      if (INSTAGRAM_HIGHLIGHT_ID_REGEX.test(urlObj.href)) {
+        finalUrl = viewSourceUrl;
+      }
+    } else if (INSTAGRAM_USERNAME_REGEX_FOR_STORIES.test(urlObj.href)) {
+      const username = urlObj.href.match(INSTAGRAM_USERNAME_REGEX_FOR_STORIES)?.[1];
+
+      if (username) {
+        finalUrl = viewSourceUrl;
+        handleSaveLocalStorage({ page: 'Stories', url: finalUrl, username });
       }
     } else {
-      toast.error('Invalid URL format');
+      const username = urlObj.pathname.match(INSTAGRAM_USERNAME_REGEX_FOR_PROFILE)?.[1];
+
+      if (username) {
+        finalUrl = `view-source:https://www.instagram.com/${username}/`;
+        handleSaveLocalStorage({ page: 'Profile', url: finalUrl, username });
+      }
+    }
+
+    if (finalUrl) {
+      setGeneratedUrl(finalUrl);
+    } else {
+      toast.error('Unsupported Instagram URL');
     }
   };
 
@@ -281,7 +260,13 @@ const Home: React.FC = () => {
   if (processedData) {
     const parsedData = parseInstagramData(processedData);
     if (!parsedData) {
-      toast.error('Invalid data. Paste the JSON or the full page source (view-source) of the Instagram page.');
+      // A profile page source only carries the profile header; Instagram loads posts client-side.
+      const isProfileSource = processedData.includes('<meta property="og:type" content="profile"');
+      toast.error(
+        isProfileSource
+          ? 'This profile page source contains no posts. Instagram loads them after the page opens.'
+          : 'Invalid data. Paste the JSON or the full page source (view-source) of the Instagram page.'
+      );
       return null;
     }
 
@@ -342,26 +327,16 @@ const Home: React.FC = () => {
 
       <Tab>
         <Tab.Content tab="Story, Highlights, Reels and Post">
-          <div className={styles.description}>Please enter Instagram story or reels or post url</div>
+          <div className={styles.description}>
+            Please enter Instagram story, highlight, reels, post or profile url (or just the username)
+          </div>
           <Input
             placeholder="Enter URL"
             value={url}
             onChange={(e) => {
               setUrl(e.target.value);
             }}
-            onBlur={async () => {
-              let input = url.trim();
-              if (input && !/^https?:\/\//.test(input) && !input.includes('instagram.com')) {
-                const userId = await getInstagramUserId(input);
-                if (userId) {
-                  const generated = INSTAGRAM_GRAPHQL_URL_FOR_USER_POSTS.replace('<USERNAME>', input);
-                  setGeneratedUrl(generated);
-                  handleSaveLocalStorage({ page: 'UserPosts', url: generated, username: input });
-                  return;
-                }
-              }
-              handleGenerateUrl();
-            }}
+            onBlur={handleGenerateUrl}
           />
 
           {generatedUrls && (

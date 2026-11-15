@@ -66,7 +66,6 @@ const parseInstagramPageSource = (html: string) => {
   return null;
 };
 
-
 const parseInstagramData = (input: string) => {
   const trimmed = input.trim();
 
